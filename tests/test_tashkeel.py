@@ -1,0 +1,221 @@
+"""Tests for naming, counting, ordering and removing the Arabic vowel marks."""
+
+import json
+import os
+import subprocess
+import sys
+
+import pytest
+
+import shamy_tashkeel
+from shamy_tashkeel import (
+    ALL_MARKS,
+    DAGGER_ALEF,
+    TATWEEL,
+    VOWELS,
+    canonical,
+    count_marks,
+    dagger_alef_to_alef,
+    describe,
+    has_marks,
+    is_vowelised,
+    shadda_first,
+    strip_marks,
+    vowelisation,
+)
+
+ENV = dict(os.environ, PYTHONIOENCODING="utf-8")
+
+VOCALISED = "\u0645\u064f\u062d\u064e\u0645\u064e\u0651\u062f"  # مُحَمَّد
+BARE = "\u0645\u062d\u0645\u062f"  # محمد
+
+
+def _run(*args, **kwargs):
+    """Run the CLI as UTF-8 in both directions, whatever the platform default is."""
+    kwargs.pop("text", None)
+    return subprocess.run(*args, env=ENV, encoding="utf-8", errors="replace", **kwargs)
+
+
+def _points(text):
+    return " ".join("%04X" % ord(char) for char in text)
+
+
+# --- the names -------------------------------------------------------------
+
+
+def test_the_eight_vowels_are_named():
+    assert set(VOWELS.values()) == {
+        "fatha", "damma", "kasra", "sukun", "shadda", "fathatan", "kasratan", "dammatan",
+    }
+
+
+def test_the_dagger_alef_and_the_tatweel_have_their_own_names():
+    assert ALL_MARKS[DAGGER_ALEF] == "dagger-alef"
+    assert ALL_MARKS[TATWEEL] == "tatweel"
+
+
+# --- stripping -------------------------------------------------------------
+
+
+def test_stripping_leaves_the_letters():
+    assert strip_marks(VOCALISED) == BARE
+
+
+def test_a_bare_word_is_unchanged():
+    assert strip_marks(BARE) == BARE
+
+
+def test_the_tatweel_can_stay():
+    assert strip_marks("\u0643\u062a\u0627\u0628\u0640") == "\u0643\u062a\u0627\u0628"
+    assert strip_marks("\u0643\u062a\u0627\u0628\u0640", tatweel=False) == "\u0643\u062a\u0627\u0628\u0640"
+
+
+def test_the_superscript_alef_can_stay():
+    assert strip_marks("\u0647\u0670\u0630\u0627") == "\u0647\u0630\u0627"
+    assert strip_marks("\u0647\u0670\u0630\u0627", dagger_alef=False) == "\u0647\u0670\u0630\u0627"
+
+
+def test_the_quranic_marks_can_stay():
+    # The short vowels always go; the flag only decides about the annotation marks.
+    text = "\u0645\u064e\u06e1\u062f"
+    kept = strip_marks(text, quranic=False)
+    assert "\u06e1" in kept
+    assert "\u064e" not in kept
+    assert strip_marks(text) == "\u0645\u062f"
+
+
+def test_latin_text_is_untouched():
+    assert strip_marks("hello, world") == "hello, world"
+
+
+def test_stripping_rejects_a_non_string():
+    with pytest.raises(TypeError):
+        strip_marks(42)
+
+
+def test_the_dagger_alef_can_be_written_out():
+    assert dagger_alef_to_alef("\u0647\u0670\u0630\u0627") == "\u0647\u0627\u0630\u0627"
+
+
+# --- counting --------------------------------------------------------------
+
+
+def test_the_marks_are_counted_by_name():
+    assert count_marks(VOCALISED) == {"damma": 1, "fatha": 2, "shadda": 1}
+
+
+def test_a_bare_word_has_no_marks_to_count():
+    assert count_marks(BARE) == {}
+    assert not has_marks(BARE)
+
+
+def test_has_marks_sees_one():
+    assert has_marks(VOCALISED)
+
+
+def test_counting_rejects_a_non_string():
+    with pytest.raises(TypeError):
+        count_marks(None)
+
+
+# --- how vocalised ---------------------------------------------------------
+
+
+def test_a_fully_vocalised_word_scores_one():
+    assert vowelisation(VOCALISED) == 1.0
+
+
+def test_a_bare_word_scores_zero():
+    assert vowelisation(BARE) == 0.0
+
+
+def test_text_with_no_arabic_letters_scores_zero():
+    assert vowelisation("hello") == 0.0
+    assert vowelisation("") == 0.0
+
+
+def test_is_vowelised_uses_a_threshold():
+    assert is_vowelised(VOCALISED)
+    assert not is_vowelised(BARE)
+
+
+def test_describe_summarises_the_marks():
+    summary = describe(VOCALISED)
+    assert summary["letters"] == 4
+    assert summary["marks"] == 4
+    assert summary["has_marks"] is True
+    assert summary["vowelisation"] == 1.0
+    assert summary["by_name"]["shadda"] == 1
+
+
+# --- ordering --------------------------------------------------------------
+
+
+def test_canonical_puts_two_mark_orders_into_one():
+    # shadda then fatha, against fatha then shadda: the same word, typed two ways.
+    first = "\u0645\u064f\u062d\u064e\u0645\u0651\u064e\u062f"
+    second = "\u0645\u064f\u062d\u064e\u0645\u064e\u0651\u062f"
+    assert first != second
+    assert canonical(first) == canonical(second)
+
+
+def test_shadda_first_moves_the_shadda_before_its_vowel():
+    moved = shadda_first(canonical(VOCALISED))
+    points = _points(moved)
+    assert "0651 064E" in points
+    assert "064E 0651" not in points
+
+
+def test_shadda_first_is_idempotent():
+    once = shadda_first(VOCALISED)
+    assert shadda_first(once) == once
+
+
+def test_shadda_first_leaves_a_bare_word_alone():
+    assert shadda_first(BARE) == BARE
+
+
+def test_shadda_first_does_not_change_the_letters():
+    assert strip_marks(shadda_first(VOCALISED)) == strip_marks(VOCALISED)
+
+
+# --- the package -----------------------------------------------------------
+
+
+def test_the_docstring_examples_run():
+    import doctest
+
+    failures = doctest.testmod(shamy_tashkeel)
+    assert failures.failed == 0
+
+
+def test_the_version_is_declared():
+    assert shamy_tashkeel.__version__ == "0.1.0"
+
+
+# --- command line ----------------------------------------------------------
+
+
+def test_the_cli_strips_by_default():
+    out = _run([sys.executable, "-m", "shamy_tashkeel", VOCALISED], capture_output=True, check=True)
+    assert out.stdout.strip() == BARE
+
+
+def test_the_cli_counts():
+    out = _run([sys.executable, "-m", "shamy_tashkeel", "--count", VOCALISED], capture_output=True, check=True)
+    assert json.loads(out.stdout)["shadda"] == 1
+
+
+def test_the_cli_describes():
+    out = _run([sys.executable, "-m", "shamy_tashkeel", "--describe", VOCALISED], capture_output=True, check=True)
+    assert json.loads(out.stdout)["marks"] == 4
+
+
+def test_the_cli_prints_the_vowelisation():
+    out = _run([sys.executable, "-m", "shamy_tashkeel", "--vowelisation", VOCALISED], capture_output=True, check=True)
+    assert out.stdout.strip() == "1.000"
+
+
+def test_the_cli_reads_standard_input():
+    out = _run([sys.executable, "-m", "shamy_tashkeel"], input=VOCALISED + "\n", capture_output=True, check=True)
+    assert out.stdout.strip() == BARE

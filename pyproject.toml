@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "shamy-tashkeel"
+version = "0.1.0"
+description = "Name, count, order and remove the Arabic vowel marks: vowels, tanween, shadda, Quranic marks, tatweel and the superscript alef. Pure Python."
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "Omar Elshamy" }]
+requires-python = ">=3.8"
+keywords = ["arabic", "tashkeel", "diacritics", "vowels", "harakat", "normalization", "text", "i18n"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+    "Natural Language :: Arabic",
+    "Topic :: Text Processing :: Linguistic",
+]
+
+[project.urls]
+Homepage = "https://github.com/omarelshamy25x/shamy-tashkeel"
+Source = "https://github.com/omarelshamy25x/shamy-tashkeel"
+Issues = "https://github.com/omarelshamy25x/shamy-tashkeel/issues"
+
+[project.scripts]
+shamy-tashkeel = "shamy_tashkeel.__main__:main"
+
+[project.optional-dependencies]
+test = ["pytest>=7"]
+
+[tool.setuptools]
+packages = ["shamy_tashkeel"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
