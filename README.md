@@ -21,13 +21,11 @@ Pure Python, no dependencies, no network. Python 3.8 and up.
 
 ## Install
 
-Not on PyPI yet. Install it from the repository:
-
 ```
-pip install git+https://github.com/omarelshamy25x/shamy-tashkeel.git
+pip install shamy-tashkeel
 ```
 
-Or clone it and `pip install -e .`. The PyPI name `shamy-tashkeel` is not published yet, so `pip install shamy-tashkeel` fails until the first release.
+Or clone it and `pip install -e .` for development.
 
 ## What it does
 
